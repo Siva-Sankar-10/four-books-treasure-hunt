@@ -50,6 +50,15 @@ export default function Demo() {
     await makeQr(next); setCode(""); setMessage(`Correct! Demo QR for Chapter ${next} is ready.`);
   };
 
+  if (isScan && Number(state.unlocked || 1) < stageNo) {
+    return <main style={styles.page}><article style={styles.paper}>
+      <p style={styles.eyebrow}>TWISTED SERIES · DEMO ACCESS</p>
+      <h1 style={styles.h1}>This chapter is still sealed.</h1>
+      <p style={styles.muted}>Complete the previous chapter and enter its helper phrase to unlock this QR.</p>
+      <a href="/demo" style={styles.link}><ArrowLeft size={15}/> Return to Demo Control Room</a>
+    </article></main>;
+  }
+
   if (isScan) {
     const book = books[stageNo - 1];
     const expired = left(stageNo) <= 0;
@@ -57,6 +66,12 @@ export default function Demo() {
     return <main style={styles.page}><article style={styles.paper}><a href="/demo" style={styles.link}><ArrowLeft size={15}/> Demo Control Room</a><p style={styles.eyebrow}>TWISTED SERIES · DEMO CHAPTER {stageNo}</p><BookOpen size={28}/><h1 style={styles.h1}>{book.title}</h1>
       {expired ? <p style={styles.warning}>Demo timer expired. Reset the demo from the control room and try again.</p> : <><p style={styles.riddle}>{book.riddle}</p><p style={styles.muted}>Chapter time remaining: <strong>{fmt(left(stageNo))}</strong></p>{hintReady ? <aside style={styles.hint}>Hint unlocked: {book.hint}</aside> : <p style={styles.muted}>Demo hint unlocks after 1 minute · {fmt(Math.max(0,60000-elapsed(stageNo)))} remaining</p>}
       {stageNo < 3 ? <form onSubmit={submitCode} style={styles.form}><label>Enter helper's secret phrase<input value={code} onChange={e=>setCode(e.target.value)} style={styles.input} placeholder="Enter demo phrase" required/></label><button style={styles.button}>Verify phrase & reveal next QR</button></form> : <button style={styles.button} onClick={()=>{const s=read();s.completed=true;write(s);setState(s);setMessage("Demo completed! The final physical treasure is Twisted Hate.");}}>I found Twisted Hate</button>}</>}
+      {qr && stageNo < 3 ? <section style={styles.qr}>
+        <p style={styles.eyebrow}>CHAPTER {stageNo + 1} QR UNSEALED</p>
+        <img src={qr} alt={`Demo QR for chapter ${stageNo + 1}`} />
+        <p><a href={qr} download={`twisted-series-demo-chapter-${stageNo + 1}-qr.png`}>Save Chapter {stageNo + 1} QR</a></p>
+        <a href={qrUrl(stageNo + 1)} style={styles.button}>Open Chapter {stageNo + 1} clue</a>
+      </section> : null}
       {state.completed && stageNo===3 ? <p style={styles.success}>Demo complete! You reached the final treasure.</p> : null}{message&&<p style={styles.success}>{message}</p>}</article></main>;
   }
 
