@@ -21,7 +21,7 @@ type Progress = {
   deadline_at: string;
   completed_at: string | null;
 };
-type Dashboard = { stages: Stage[]; progress: Progress[]; qr_tokens: { stage_no: number; created_at: string; first_scanned_at: string | null; revoked_at: string | null }[] };
+type Dashboard = { stages: Stage[]; progress: Progress[]; qr_tokens: { stage_no: number; created_at: string; first_scanned_at: string | null; revoked_at: string | null }[]; game_state: { overall_started_at: string | null; overall_deadline_at: string | null; updated_at: string } };
 
 const endpoint = (name: string) => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`;
 
@@ -121,7 +121,7 @@ function App() {
       <div className="grain" />
       <header className="masthead">
         <div className="brand-mark"><Archive size={20}/><span>THE PRIVATE ARCHIVE</span></div>
-        <span className="edition">EST. WITH LOVE · 2026</span>
+        <span className="edition">TWISTED SERIES · 2026</span>
       </header>
 
       {!session ? (
@@ -151,6 +151,7 @@ function App() {
           {error && <p className="alert"><AlertCircle size={16}/>{error}</p>}
           {notice && <p className="success"><Sparkles size={16}/>{notice}</p>}
 
+          {dashboard?.game_state?.overall_deadline_at && <div className="timer-line"><Clock3 size={16}/> Overall 24-hour deadline · {remaining(dashboard.game_state.overall_deadline_at)}</div>}
           <div className="stage-grid">
             {(dashboard?.stages || []).map(stage => {
               const progress = progressByStage.get(stage.stage_no);
@@ -168,7 +169,7 @@ function App() {
           <div className="footer-note"><Feather size={15}/> Keep the riddles secret. The story begins when you are ready.</div>
         </section>
       )}
-      <footer className="page-footer">FOUR BOOKS · FOUR SECRETS · ONE LOVE STORY</footer>
+      <footer className="page-footer">TWISTED SERIES · THREE RIDDLES · FOUR BOOKS</footer>
     </main>
   );
 }
@@ -221,31 +222,50 @@ function HelperPortal() {
 function PublicScan({token}: {token:string}) {
   const [result,setResult]=useState<any>(null);
   const [error,setError]=useState("");
+  const [finishing,setFinishing]=useState(false);
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const clock=window.setInterval(()=>setNow(Date.now()),1000);return ()=>window.clearInterval(clock);},[]);
   useEffect(()=>{
     let alive=true;
     const load=()=>fetch(endpoint("scan-qr"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token})})
       .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"This QR could not be opened.");return d;})
       .then(d=>{if(alive){setResult(d);setError("");}})
-      .catch(e=>{if(alive)setError(e.message);});
-    void load();
-    const timer=window.setInterval(()=>{if(alive && result?.status==="active" && !result?.hint) void load();},15000);
+      .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Unable to open this QR.");});
+    void load();const timer=window.setInterval(()=>{if(alive)void load();},15000);
     return ()=>{alive=false;window.clearInterval(timer);};
-  },[token,result?.status,result?.hint]);
-  return <main className="public-page">
-    <div className="public-book"><BookOpen size={28}/><p className="eyebrow">THE PRIVATE ARCHIVE</p>
-      {!result&&!error?<><h1>Opening the <em>next page…</em></h1><div className="loader"/></>:null}
-      {error?<><h1>The seal remains <em>closed.</em></h1><p>{error}</p></>:null}
-      {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid or has already been replaced.</p></>:null}
-      {result&&result.status!=="invalid_qr"?<>
-        <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
-        {result.status==="expired"?<p className="alert">The chapter's time has passed. Return to the keeper of the archive.</p>:null}
-        {result.riddle?<div className="riddle-text">{result.riddle}</div>:<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>}
-        {result.secret_code?<div className="secret-phrase"><KeyRound size={17}/><span>SECRET PHRASE</span><strong>{result.secret_code}</strong></div>:null}
-        {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
-        {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter deadline: {new Date(result.deadline_at).toLocaleString()}</div>:null}
-      </>:null}
-    </div>
-  </main>;
+  },[token]);
+  const completeFinal=async()=>{
+    setFinishing(true);setError("");
+    try{
+      const response=await fetch(endpoint("complete-final-stage"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not complete the final chapter.");
+      if(data.status==="completed")setResult((previous:any)=>({...previous,status:"completed",completed_at:data.completed_at}));
+      else if(data.status==="expired")setResult((previous:any)=>({...previous,status:"expired",scope:data.scope}));
+      else throw new Error(data.status==="invalid_qr"?"This is not the final chapter QR.":"The final chapter has not started yet.");
+    }catch(e){setError(e instanceof Error?e.message:"Unable to complete the final chapter.");}
+    finally{setFinishing(false);}
+  };
+  const timeLeft=(deadline?:string)=>{
+    if(!deadline)return null;const ms=Math.max(0,new Date(deadline).getTime()-now);
+    const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000);
+    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+  };
+  return <main className="public-page"><div className="public-book"><BookOpen size={28}/><p className="eyebrow">TWISTED SERIES · THE PRIVATE ARCHIVE</p>
+    {!result&&!error?<><h1>Opening the <em>next page…</em></h1><div className="loader"/></>:null}
+    {error?<><h1>The seal remains <em>closed.</em></h1><p>{error}</p></>:null}
+    {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid or has already been replaced.</p></>:null}
+    {result&&result.status!=="invalid_qr"?<>
+      <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
+      {result.status==="expired"?<p className="alert">{result.scope==="overall"?"The 24-hour treasure hunt has ended.":"This chapter's three-hour time limit has passed."} Return to the keeper of the archive.</p>:null}
+      {result.stage_no===3&&result.status==="completed"?<div className="hint-box"><Sparkles size={18}/><span>The final chapter is complete. Your final treasure is <strong>Twisted Hate</strong>. Go claim it!</span></div>:null}
+      {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
+      {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
+      {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
+      {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
+      {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
+      {result.stage_no===3&&result.status==="active"?<button className="primary" onClick={completeFinal} disabled={finishing||timeLeft(result.deadline_at)==="00:00:00"||timeLeft(result.overall_deadline_at)==="00:00:00"}>{finishing?"Sealing the final chapter…":"I found Twisted Hate"} <Sparkles size={16}/></button>:null}
+    </>:null}
+  </div></main>;
 }
 
 export default App;
