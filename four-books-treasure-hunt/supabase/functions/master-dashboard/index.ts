@@ -1,41 +1,271 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
+import {
+  Archive, BookOpen, Clock3, Feather, KeyRound, LogOut, RefreshCw,
+  Save, ShieldCheck, Sparkles, QrCode, LockKeyhole, AlertCircle,
+} from "lucide-react";
+import { supabase } from "./lib/supabase";
+import "./App.css";
+
+type Stage = {
+  stage_no: number;
+  book_title: string;
+  riddle: string;
+  hint: string;
+  duration_seconds: number;
+  hint_after_seconds: number;
 };
-const url = Deno.env.get("SUPABASE_URL")!;
-const publishable = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
-const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-function reply(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
-}
-async function requireMaster(req: Request) {
-  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!jwt) throw new Error("Login required");
-  const auth = createClient(url, publishable, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await auth.auth.getUser(jwt);
-  if (error || !data.user) throw new Error("Invalid login");
-  const { data: admin, error: adminError } = await db.from("hunt_admins").select("user_id").eq("user_id", data.user.id).maybeSingle();
-  if (adminError) throw adminError;
-  if (!admin) throw new Error("Master access required");
-  return data.user;
+type Progress = {
+  stage_no: number;
+  started_at: string;
+  deadline_at: string;
+  completed_at: string | null;
+};
+type Dashboard = { stages: Stage[]; progress: Progress[]; qr_tokens: { stage_no: number; created_at: string; first_scanned_at: string | null; revoked_at: string | null }[]; game_state: { overall_started_at: string | null; overall_deadline_at: string | null; updated_at: string } };
+
+const endpoint = (name: string) => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`;
+
+function App() {
+  const [session, setSession] = useState<any>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [qrImage, setQrImage] = useState("");
+  const [countdown, setCountdown] = useState(Date.now());
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setCountdown(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const callMaster = async (name: string, body: object = {}) => {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("Your session expired. Please sign in again.");
+    const response = await fetch(endpoint(name), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Request failed");
+    return result;
+  };
+
+  const loadDashboard = async () => {
+    setBusy(true); setError("");
+    try {
+      const data = await callMaster("master-dashboard");
+      setDashboard(data);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load control room"); }
+    finally { setBusy(false); }
+  };
+
+  useEffect(() => { if (session) void loadDashboard(); else setDashboard(null); }, [session]);
+
+  const signIn = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoginBusy(true); setError("");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setError(error.message);
+    setLoginBusy(false);
+  };
+
+  const saveStage = async (stage: Stage) => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await callMaster("master-save-stage", { stage_no: stage.stage_no, book_title: stage.book_title, riddle: stage.riddle, hint: stage.hint });
+      setNotice(`Chapter ${stage.stage_no} saved successfully.`);
+      await loadDashboard();
+    } catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
+    finally { setBusy(false); }
+  };
+
+  const generateInitialQr = async () => {
+    setBusy(true); setError(""); setNotice(""); setQrImage("");
+    try {
+      const result = await callMaster("master-generate-qr");
+      const url = `${window.location.origin}/?token=${encodeURIComponent(result.token)}`;
+     
+      setQrImage(await QRCode.toDataURL(url, { width: 420, margin: 2, color: { dark: "#38251d", light: "#f5e8c9" } }));
+      setNotice("Initial QR generated. The stage timer starts only when it is scanned.");
+      await loadDashboard();
+    } catch (e) { setError(e instanceof Error ? e.message : "QR generation failed"); }
+    finally { setBusy(false); }
+  };
+
+  const remaining = (deadline: string) => {
+    const ms = Math.max(0, new Date(deadline).getTime() - countdown);
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), s = Math.floor(ms % 60000 / 1000);
+    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  };
+
+  const progressByStage = useMemo(() => new Map((dashboard?.progress || []).map(p => [p.stage_no, p])), [dashboard]);
+
+  // Public QR entry: the token is processed by the scan endpoint; no account is required.
+  const token = new URLSearchParams(window.location.search).get("token");
+  if (token && !session) return <PublicScan token={token} />;
+  if (window.location.pathname === "/helper") return <HelperPortal />;
+
+  return (
+    <main className="archive-shell">
+      <div className="grain" />
+      <header className="masthead">
+        <div className="brand-mark"><Archive size={20}/><span>THE PRIVATE ARCHIVE</span></div>
+        <span className="edition">TWISTED SERIES · 2026</span>
+      </header>
+
+      {!session ? (
+        <section className="login-wrap">
+          <div className="wax-seal"><KeyRound size={25}/></div>
+          <p className="eyebrow">THE KEEPER'S CHAMBER</p>
+          <h1>Master <em>Control Room</em></h1>
+          <p className="muted">A private entrance reserved for the keeper of this story.</p>
+          <form className="login-card" onSubmit={signIn}>
+            <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="username"/></label>
+            <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="current-password"/></label>
+            <button className="primary" disabled={loginBusy}>{loginBusy ? "Opening the archive…" : "Enter the archive"} <KeyRound size={16}/></button>
+          </form>
+          <p className="small-note"><LockKeyhole size={13}/> Authorized Master account only</p>
+          {error && <p className="alert"><AlertCircle size={16}/>{error}</p>}
+        </section>
+      ) : (
+        <section className="control-room">
+          <div className="control-heading">
+            <div><p className="eyebrow">THE KEEPER'S CHAMBER</p><h1>Master <em>Control Room</em></h1><p className="muted">Prepare every chapter before the first scan.</p></div>
+            <button className="ghost" onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Sign out</button>
+          </div>
+          <div className="toolbar">
+            <div className="toolbar-title"><ShieldCheck size={18}/> ARCHIVE STATUS <span className="status-dot"/> <b>{dashboard?.progress?.length ? "Hunt in progress" : "Hunt not started"}</b></div>
+            <button className="ghost" onClick={loadDashboard} disabled={busy}><RefreshCw size={15}/> Refresh</button>
+          </div>
+          {error && <p className="alert"><AlertCircle size={16}/>{error}</p>}
+          {notice && <p className="success"><Sparkles size={16}/>{notice}</p>}
+
+          {dashboard?.game_state?.overall_deadline_at && <div className="timer-line"><Clock3 size={16}/> Overall 24-hour deadline · {remaining(dashboard.game_state.overall_deadline_at)}</div>}
+          <div className="stage-grid">
+            {(dashboard?.stages || []).map(stage => {
+              const progress = progressByStage.get(stage.stage_no);
+              return <StageEditor key={stage.stage_no} stage={stage} progress={progress} remaining={progress ? remaining(progress.deadline_at) : null} onSave={saveStage} busy={busy}/>;
+            })}
+          </div>
+
+          <section className="qr-panel">
+            <div className="panel-icon"><QrCode size={22}/></div>
+            <div className="qr-copy"><p className="eyebrow">THE FIRST SEAL</p><h2>Initial chapter QR</h2><p>Generate the first QR when all chapter text is ready. Its three-hour timer begins on the first successful scan, not when this QR is created.</p>
+              <button className="primary" onClick={generateInitialQr} disabled={busy}><QrCode size={16}/> {busy ? "Working…" : "Generate / replace initial QR"}</button>
+            </div>
+            {qrImage && <div className="qr-output"><img src={qrImage} alt="Initial treasure hunt QR code"/><a href={qrImage} download="private-archive-initial-qr.png">Save QR image</a></div>}
+          </section>
+          <div className="footer-note"><Feather size={15}/> Keep the riddles secret. The story begins when you are ready.</div>
+        </section>
+      )}
+      <footer className="page-footer">TWISTED SERIES · THREE RIDDLES · FOUR BOOKS</footer>
+    </main>
+  );
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
-  try {
-    await requireMaster(req);
-    const [stages, progress, tokens] = await Promise.all([
-      db.from("hunt_stages").select("stage_no,book_title,riddle,hint,duration_seconds,hint_after_seconds").order("stage_no"),
-      db.from("hunt_stage_progress").select("stage_no,started_at,deadline_at,completed_at").order("stage_no"),
-      db.from("hunt_qr_tokens").select("stage_no,created_at,first_scanned_at,revoked_at").order("created_at", { ascending: false }).limit(30),
-    ]);
-    if (stages.error) throw stages.error;
-    if (progress.error) throw progress.error;
-    if (tokens.error) throw tokens.error;
-    return reply({ stages: stages.data, progress: progress.data, qr_tokens: tokens.data });
-  } catch (e) { return reply({ error: e instanceof Error ? e.message : "Dashboard failed" }, 400); }
-});
+function StageEditor({stage, progress, remaining, onSave, busy}: {
+  stage: Stage; progress?: Progress; remaining: string | null; 
+  onSave: (stage: Stage)=>void; busy: boolean;
+}) {
+  const [draft,setDraft] = useState(stage);
+  useEffect(()=>setDraft(stage),[stage]);
+  return <article className="stage-card">
+    <div className="stage-top"><span className="stage-number">CHAPTER {stage.stage_no}</span><span className="book-label"><BookOpen size={14}/>{stage.book_title}</span></div>
+    <h2>{stage.book_title}</h2>
+    <div className="timer-line"><Clock3 size={16}/><span>{progress ? (progress.completed_at ? "Chapter completed" : `Time remaining · ${remaining}`) : "3 hours · begins on first QR scan"}</span></div>
+    <label>Book title<input value={draft.book_title} onChange={e=>setDraft({...draft,book_title:e.target.value})}/></label>
+    <label>Riddle<textarea rows={5} placeholder="Write the riddle for this chapter…" value={draft.riddle} onChange={e=>setDraft({...draft,riddle:e.target.value})}/></label>
+    <label>Hint <small>Unlocks automatically after 90 minutes</small><textarea rows={3} placeholder="Add your hint when ready…" value={draft.hint} onChange={e=>setDraft({...draft,hint:e.target.value})}/></label>
+    <div className="stage-meta"><span><Clock3 size={13}/> 03:00:00 timer</span><span><KeyRound size={13}/>{stage.stage_no===3 ? "No helper code" : "Helper code configured"}</span></div>
+    <button className="save-button" disabled={busy} onClick={()=>onSave(draft)}><Save size={15}/> Save chapter</button>
+  </article>;
+}
+
+function HelperPortal() {
+  const [code,setCode]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [qr,setQr]=useState("");
+  const [stage,setStage]=useState<number|null>(null);
+  const submit=async(e:React.FormEvent)=>{
+    e.preventDefault();setBusy(true);setError("");setQr("");
+    try{
+      const response=await fetch(endpoint("verify-code"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({code})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"The phrase could not be checked.");
+      if(data.status!=="success")throw new Error(data.status==="incorrect_code"?"That secret phrase is not correct.":"No active chapter is waiting for this phrase.");
+      const url=`${window.location.origin}/?token=${encodeURIComponent(data.token)}`;
+      setQr(await QRCode.toDataURL(url,{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}));
+      setStage(data.next_stage);
+      setCode("");
+    }catch(e){setError(e instanceof Error?e.message:"Unable to verify phrase.");}
+    finally{setBusy(false);}
+  };
+  return <main className="public-page"><div className="public-book"><KeyRound size={28}/><p className="eyebrow">THE PRIVATE ARCHIVE · HELPER'S DESK</p><h1>Unlock the <em>next chapter</em></h1><p>Enter the secret phrase given to you by the keeper of this story.</p>
+    <form className="helper-form" onSubmit={submit}><input value={code} onChange={e=>setCode(e.target.value)} placeholder="Enter the secret phrase" autoComplete="off" required/><button className="primary" disabled={busy}>{busy?"Checking…":"Reveal the next QR"} <KeyRound size={15}/></button></form>
+    {error&&<p className="alert">{error}</p>}
+    {qr&&<div className="helper-result"><p className="eyebrow">CHAPTER {stage} UNSEALED</p><img src={qr} alt={`Chapter ${stage} QR code`}/><p>Give this QR to the keeper of the story.</p><a href={qr} download={`archive-chapter-${stage}-qr.png`}>Save QR image</a></div>}
+  </div></main>;
+}
+
+function PublicScan({token}: {token:string}) {
+  const [result,setResult]=useState<any>(null);
+  const [error,setError]=useState("");
+  const [finishing,setFinishing]=useState(false);
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const clock=window.setInterval(()=>setNow(Date.now()),1000);return ()=>window.clearInterval(clock);},[]);
+  useEffect(()=>{
+    let alive=true;
+    const load=()=>fetch(endpoint("scan-qr"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token})})
+      .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"This QR could not be opened.");return d;})
+      .then(d=>{if(alive){setResult(d);setError("");}})
+      .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Unable to open this QR.");});
+    void load();const timer=window.setInterval(()=>{if(alive)void load();},15000);
+    return ()=>{alive=false;window.clearInterval(timer);};
+  },[token]);
+  const completeFinal=async()=>{
+    setFinishing(true);setError("");
+    try{
+      const response=await fetch(endpoint("complete-final-stage"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not complete the final chapter.");
+      if(data.status==="completed")setResult((previous:any)=>({...previous,status:"completed",completed_at:data.completed_at}));
+      else if(data.status==="expired")setResult((previous:any)=>({...previous,status:"expired",scope:data.scope}));
+      else throw new Error(data.status==="invalid_qr"?"This is not the final chapter QR.":"The final chapter has not started yet.");
+    }catch(e){setError(e instanceof Error?e.message:"Unable to complete the final chapter.");}
+    finally{setFinishing(false);}
+  };
+  const timeLeft=(deadline?:string)=>{
+    if(!deadline)return null;const ms=Math.max(0,new Date(deadline).getTime()-now);
+    const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000);
+    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+  };
+  return <main className="public-page"><div className="public-book"><BookOpen size={28}/><p className="eyebrow">TWISTED SERIES · THE PRIVATE ARCHIVE</p>
+    {!result&&!error?<><h1>Opening the <em>next page…</em></h1><div className="loader"/></>:null}
+    {error?<><h1>The seal remains <em>closed.</em></h1><p>{error}</p></>:null}
+    {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid or has already been replaced.</p></>:null}
+    {result&&result.status!=="invalid_qr"?<>
+      <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
+      {result.status==="expired"?<p className="alert">{result.scope==="overall"?"The 24-hour treasure hunt has ended.":"This chapter's three-hour time limit has passed."} Return to the keeper of the archive.</p>:null}
+      {result.stage_no===3&&result.status==="completed"?<div className="hint-box"><Sparkles size={18}/><span>The final chapter is complete. Your final treasure is <strong>Twisted Hate</strong>. Go claim it!</span></div>:null}
+      {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
+      {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
+      {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
+      {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
+      {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
+      {result.stage_no===3&&result.status==="active"?<button className="primary" onClick={completeFinal} disabled={finishing||timeLeft(result.deadline_at)==="00:00:00"||timeLeft(result.overall_deadline_at)==="00:00:00"}>{finishing?"Sealing the final chapter…":"I found Twisted Hate"} <Sparkles size={16}/></button>:null}
+    </>:null}
+  </div></main>;
+}
+
+export default App;
