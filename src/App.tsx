@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./App.css";
+import Demo from "./Demo";
 
 type Stage = {
   stage_no: number;
@@ -26,6 +27,7 @@ type Dashboard = { stages: Stage[]; progress: Progress[]; qr_tokens: { stage_no:
 const endpoint = (name: string) => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`;
 
 function App() {
+  if (window.location.pathname === "/demo") return <Demo />;
   const [session, setSession] = useState<any>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
