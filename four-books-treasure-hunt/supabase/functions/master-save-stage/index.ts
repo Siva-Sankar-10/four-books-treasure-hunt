@@ -1,45 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const url = Deno.env.get("SUPABASE_URL")!;
-const publishable = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
-const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-function reply(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
-}
-async function requireMaster(req: Request) {
-  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!jwt) throw new Error("Login required");
-  const auth = createClient(url, publishable, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await auth.auth.getUser(jwt);
-  if (error || !data.user) throw new Error("Invalid login");
-  const { data: admin, error: adminError } = await db.from("hunt_admins").select("user_id").eq("user_id", data.user.id).maybeSingle();
-  if (adminError) throw adminError;
-  if (!admin) throw new Error("Master access required");
-  return data.user;
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
-  try {
-    await requireMaster(req);
-    const body = await req.json();
-    const stage_no = Number(body?.stage_no);
-    const book_title = typeof body?.book_title === "string" ? body.book_title.trim() : "";
-    const riddle = typeof body?.riddle === "string" ? body.riddle.trim() : "";
-    const hint = typeof body?.hint === "string" ? body.hint.trim() : "";
-    if (![1,2,3].includes(stage_no)) return reply({ error: "Invalid chapter number" }, 400);
-    if (!book_title || book_title.length > 100) return reply({ error: "Book title is required (maximum 100 characters)." }, 400);
-    if (riddle.length > 5000 || hint.length > 2000) return reply({ error: "Riddle or hint is too long." }, 400);
-    const { error } = await db.from("hunt_stages").update({
-      book_title, riddle, hint, updated_at: new Date().toISOString(),
-    }).eq("stage_no", stage_no);
-    if (error) throw error;
-    return reply({ status: "success", stage_no });
-  } catch (e) { return reply({ error: e instanceof Error ? e.message : "Save failed" }, 400); }
-});
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const url=Deno.env.get("SUPABASE_URL")!, key=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!, service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+async function guard(req:Request){const jwt=(req.headers.get("Authorization")??"").replace(/^Bearer\s+/i,"");if(!jwt)throw Error("Login required");const auth=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});const {data,error}=await auth.auth.getUser(jwt);if(error||!data.user)throw Error("Invalid login");const {data:admin,error:ae}=await db.from("hunt_admins").select("user_id").eq("user_id",data.user.id).maybeSingle();if(ae)throw ae;if(!admin)throw Error("Master access required");}
+Deno.serve(async req=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return reply({error:"Method not allowed"},405);try{await guard(req);const [s,p,q,g]=await Promise.all([db.from("hunt_stages").select("stage_no,book_title,riddle,hint,duration_seconds,hint_after_seconds").order("stage_no"),db.from("hunt_stage_progress").select("stage_no,started_at,deadline_at,completed_at").order("stage_no"),db.from("hunt_qr_tokens").select("stage_no,created_at,first_scanned_at,revoked_at").order("created_at",{ascending:false}).limit(30),db.from("hunt_game_state").select("overall_started_at,overall_deadline_at,updated_at").eq("singleton",true).single()]);if(s.error)throw s.error;if(p.error)throw p.error;if(q.error)throw q.error;if(g.error)throw g.error;return reply({stages:s.data,progress:p.data,qr_tokens:q.data,game_state:g.data});}catch(e){return reply({error:e instanceof Error?e.message:"Dashboard failed"},400);}});
