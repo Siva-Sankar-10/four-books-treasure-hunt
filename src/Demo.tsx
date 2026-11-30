@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import QRCode from "qrcode";
 import { ArrowLeft, BookOpen, Clock3, KeyRound, QrCode, RotateCcw, Sparkles } from "lucide-react";
 
@@ -61,13 +62,13 @@ export default function Demo() {
   }
 
   return <main style={styles.page}><article style={styles.paper}><p style={styles.eyebrow}>TWISTED SERIES · SAFE TEST ENVIRONMENT</p><h1 style={styles.h1}>Demo Control Room</h1><p style={styles.muted}>This is a local-only simulation. It does not read or write your real Supabase hunt data.</p>
-    <div style={styles.notice}><strong>Fast demo timers</strong><br/>3 minutes per chapter · hint after 1 minute · 10-minute overall demo window is informational only.</div>
+    <div style={styles.notice}><strong>Fast demo timers</strong><br/>3 minutes per chapter · hint after 1 minute. The demo does not affect the real 24-hour hunt.</div>
     <div style={styles.row}><button style={styles.button} onClick={()=>makeQr(1)}><QrCode size={16}/> Generate demo starting QR</button><button style={styles.secondary} onClick={reset}><RotateCcw size={16}/> Reset demo</button></div>
     {qr&&<section style={styles.qr}><img src={qr} alt="Demo starting QR"/><p><a href={qr} download="twisted-series-demo-qr.png">Save demo QR</a></p><a href={qrUrl(1)}>Open demo chapter 1</a></section>}
     <h2 style={styles.h2}>Test sequence</h2><ol><li>Scan/open the starting QR to read Chapter 1.</li><li>Enter <strong>Always Late and Silent</strong> to reveal Chapter 2 QR.</li><li>Enter <strong>Let's Dance Together</strong> to reveal Chapter 3 QR.</li><li>Wait one minute on a chapter to test hint unlock; wait three minutes to test expiry.</li><li>Complete Chapter 3 with “I found Twisted Hate”.</li></ol>
     <p style={styles.muted}>Progress is stored only in this browser under a separate demo key. Resetting it never resets the real hunt.</p>{message&&<p style={styles.success}>{message}</p>}<a href="/admin" style={styles.link}>Return to Master Control Room</a></article></main>;
 }
-const styles: Record<string, React.CSSProperties> = {
+const styles: Record<string, CSSProperties> = {
  page:{minHeight:"100vh",background:"#eee0bf",padding:"28px 16px",color:"#493024",fontFamily:"Georgia,serif"},
  paper:{maxWidth:760,margin:"0 auto",padding:28,background:"#f8edcf",border:"1px solid #b99a6a",boxShadow:"0 8px 28px #6b482522"},
  eyebrow:{letterSpacing:2,fontSize:12,color:"#876344"},h1:{fontSize:"clamp(34px,6vw,52px)",fontWeight:400,margin:"12px 0 18px"},h2:{fontSize:24,fontWeight:400,borderBottom:"1px solid #c7aa7c",paddingBottom:8},
