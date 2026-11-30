@@ -1,0 +1,6 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...corsHeaders,"Content-Type":"application/json"}});
+async function sha256(value:string){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}
+const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
+Deno.serve(async req=>{if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});if(req.method!=="POST")return json({error:"Method not allowed"},405);try{const body=await req.json();const token=body?.token;if(typeof token!=="string"||token.length<32||token.length>200)return json({status:"invalid_qr"},400);const {data,error}=await db.rpc("complete_final_stage",{p_token_hash:await sha256(token)});if(error)throw error;return json(data);}catch(error){console.error("complete-final-stage:",error);return json({error:"Unable to complete the final chapter right now."},500);}});
