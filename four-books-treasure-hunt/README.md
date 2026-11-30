@@ -1,6 +1,6 @@
-# Four Books. Four Secrets. One Love Story.
+# Twisted Series
 
-Vintage QR treasure-hunt frontend and Supabase Edge Functions.
+A vintage romantic QR treasure hunt with three timed riddle stages and four physical books, built with React, Vite, and Supabase.
 
 ## Environment
 
