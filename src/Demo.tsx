@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import QRCode from "qrcode";
 import { ArrowLeft, BookOpen, Clock3, KeyRound, QrCode, RotateCcw, Sparkles } from "lucide-react";
 
@@ -42,7 +42,7 @@ export default function Demo() {
   const elapsed = (n: number) => now - Number(state.started?.[n] || Date.now());
   const left = (n: number) => Math.max(0, 3 * 60 * 1000 - elapsed(n));
   const fmt = (ms: number) => `${String(Math.floor(ms / 60000)).padStart(2,"0")}:${String(Math.floor(ms % 60000 / 1000)).padStart(2,"0")}`;
-  const submitCode = async (e: React.FormEvent) => {
+  const submitCode = async (e: FormEvent) => {
     e.preventDefault();
     const expected = codes[stageNo - 1];
     if (code.trim().toLowerCase() !== expected?.toLowerCase()) { setMessage("That demo secret phrase is incorrect. Try again."); return; }
