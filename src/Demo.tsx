@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import QRCode from "qrcode";
-import { ArrowLeft, BookOpen, Clock3, KeyRound, QrCode, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, QrCode, RotateCcw } from "lucide-react";
 
 const KEY = "twisted-series-demo-v1";
 const books = [
@@ -25,7 +25,6 @@ export default function Demo() {
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const refresh = () => setState(read());
   const startStage = (n: number) => {
     const s = read();
     if (!s.started?.[n]) s.started = { ...(s.started || {}), [n]: Date.now() };
