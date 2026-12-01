@@ -219,7 +219,7 @@ function HelperPortal() {
   const [checking,setChecking]=useState(false);
   const [activeStage,setActiveStage]=useState<number|null>(null);
   const refresh=async()=>{
-    try{const r=await fetch(endpoint("handoff-status"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:"{}"});const d=await r.json();if(r.ok){setHandoff(d);if(d.stage_no&&activeStage!==null&&d.stage_no!==activeStage){setActiveStage(d.stage_no);setVerified(false);setNextQr("");setNextStage(null);}}}catch{}
+    try{const r=await fetch(endpoint("handoff-status"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:"{}"});const d=await r.json();if(r.ok){setHandoff((previous:any)=>{if(previous?.stage_no&&d.stage_no&&d.stage_no!==previous.stage_no){setActiveStage(d.stage_no);setVerified(false);setNextQr("");setNextStage(null);}return d;});}}catch{}
   };
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),3000);return()=>window.clearInterval(timer);},[]);
   const submit=async(e:React.FormEvent)=>{
