@@ -92,6 +92,20 @@ function App() {
     finally { setBusy(false); }
   };
 
+  const resetTestRun = async () => {
+    if (!window.confirm("Reset this test run? All active QR codes will be invalidated and chapter timers/progress will restart. Saved photos in Master Memories will be kept.")) return;
+    setBusy(true); setError(""); setNotice(""); setQrImage("");
+    try {
+      const result = await callMaster("master-reset-test");
+      setNotice(result.message || "Test run reset. Generate a fresh initial QR to begin again.");
+      await loadDashboard();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not reset the test run.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const generateInitialQr = async () => {
     setBusy(true); setError(""); setNotice(""); setQrImage("");
     try {
@@ -149,7 +163,7 @@ function App() {
           </div>
           <div className="toolbar">
             <div className="toolbar-title"><ShieldCheck size={18}/> ARCHIVE STATUS <span className="status-dot"/> <b>{dashboard?.progress?.length ? "Hunt in progress" : "Hunt not started"}</b></div>
-            <button className="ghost" onClick={loadDashboard} disabled={busy}><RefreshCw size={15}/> Refresh</button>
+            <button className="ghost" onClick={resetTestRun} disabled={busy}><RefreshCw size={15}/> {busy ? "Resetting…" : "Reset test & refresh"}</button>
           </div>
           {error && <p className="alert"><AlertCircle size={16}/>{error}</p>}
           {notice && <p className="success"><Sparkles size={16}/>{notice}</p>}
@@ -307,7 +321,7 @@ function PublicScan({token}: {token:string}) {
   return <main className="public-page"><div className="public-book"><BookOpen size={28}/><p className="eyebrow">TWISTED SERIES · THE PRIVATE ARCHIVE</p>
     {!result&&!error?<><h1>Opening the <em>next page…</em></h1><div className="loader"/></>:null}
     {error?<><h1>The seal remains <em>closed.</em></h1><p>{error}</p></>:null}
-    {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid or has already been replaced.</p></>:null}
+    {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid, already used, or was revoked during a test reset. Return to the Master Control Room, generate a fresh initial QR, and scan that new code.</p><a className="primary" href="/" style={{display:"inline-flex",justifyContent:"center",textDecoration:"none"}}>Return to the archive</a></>:null}
     {result&&result.status!=="invalid_qr"?<>
       <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
       {result.status==="expired"?<p className="alert">{result.scope==="overall"?"The 24-hour treasure hunt has ended.":"This chapter's three-hour time limit has passed."} Return to the keeper of the archive.</p>:null}
