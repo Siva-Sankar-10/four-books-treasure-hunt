@@ -117,6 +117,7 @@ function App() {
   const token = new URLSearchParams(window.location.search).get("token");
   if (token && !session) return <PublicScan token={token} />;
   if (window.location.pathname === "/helper") return <HelperPortal />;
+  if (window.location.pathname === "/" && !token) return <PublicHome />;
 
   return (
     <main className="archive-shell">
@@ -271,3 +272,29 @@ function PublicScan({token}: {token:string}) {
 }
 
 export default App;
+
+
+function PublicHome() {
+  return (
+    <main className="archive-shell">
+      <div className="grain" />
+      <header className="masthead">
+        <div className="brand-mark"><Archive size={20}/><span>THE PRIVATE ARCHIVE</span></div>
+        <span className="edition">TWISTED SERIES · 2026</span>
+      </header>
+      <section className="login-wrap" style={{maxWidth:720}}>
+        <div className="wax-seal"><BookOpen size={25}/></div>
+        <p className="eyebrow">THREE CHAPTERS · ONE LOVE STORY</p>
+        <h1>Twisted <em>Series</em></h1>
+        <p className="muted">Every story leaves a clue. Every clue brings you closer to a secret kept just for you.</p>
+        <div className="login-card" style={{textAlign:"center",lineHeight:1.8}}>
+          <p>To begin, scan the first QR code given to you by the keeper of this story. Follow each riddle, discover the next chapter, and let the story lead you to the final surprise.</p>
+          <p className="small-note"><BookOpen size={14}/> Three riddles · Two secret phrases · One final surprise</p>
+          <a className="primary" href="/demo" style={{display:"inline-flex",justifyContent:"center",textDecoration:"none",marginTop:12}}>Explore the demo <QrCode size={16}/></a>
+        </div>
+        <p style={{marginTop:24}}><a className="ghost" href="/admin" style={{textDecoration:"none"}}><LockKeyhole size={15}/> Master Control Room</a></p>
+      </section>
+      <footer className="page-footer">TWISTED SERIES · THE STORY BEGINS WITH A SCAN</footer>
+    </main>
+  );
+}
