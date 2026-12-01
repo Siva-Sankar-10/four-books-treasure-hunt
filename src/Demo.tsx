@@ -5,9 +5,9 @@ import { ArrowLeft, BookOpen, QrCode, RotateCcw } from "lucide-react";
 
 const KEY = "twisted-series-demo-v1";
 const books = [
+  { title: "Twisted Games", riddle: "Where rules are written but hearts may disobey, your next story waits behind a royal game.", hint: "Think of the story built around a royal game." },
+  { title: "Twisted Lies", riddle: "The final page is wrapped in truth and deception. Find the story where nothing is quite what it seems.", hint: "Look for the story where truth and deception are tangled." },
   { title: "Twisted Hate", riddle: "A beginning disguised as an ending. Find the book whose title carries the word that hides the opposite of affection.", hint: "Look for the book with the word 'Hate' in its title." },
-  { title: "Twisted Games", riddle: "Where rules are written but hearts may disobey, your next story waits behind a royal game.", hint: "Think of the second book in the Twisted series." },
-  { title: "Twisted Lies", riddle: "The final page is wrapped in truth and deception. Find the story where nothing is quite what it seems.", hint: "Your final physical surprise is Twisted Hate." },
 ];
 const codes = ["Always Late and Silent", "Let's Dance Together"];
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
@@ -79,7 +79,7 @@ export default function Demo() {
     <div style={styles.notice}><strong>Fast demo timers</strong><br/>15 minutes per chapter · hint after 1 minute. The demo does not affect the real 24-hour hunt.</div>
     <div style={styles.row}><button style={styles.button} onClick={()=>makeQr(1)}><QrCode size={16}/> Generate demo starting QR</button><button style={styles.secondary} onClick={reset}><RotateCcw size={16}/> Reset demo</button></div>
     {qr&&<section style={styles.qr}><img src={qr} alt="Demo starting QR"/><p><a href={qr} download="twisted-series-demo-qr.png">Save demo QR</a></p><a href={qrUrl(1)}>Open demo chapter 1</a></section>}
-    <h2 style={styles.h2}>Test sequence</h2><ol><li>Scan/open the starting QR to read Chapter 1.</li><li>Enter <strong>Always Late and Silent</strong> to reveal Chapter 2 QR.</li><li>Enter <strong>Let's Dance Together</strong> to reveal Chapter 3 QR.</li><li>Wait one minute on a chapter to test hint unlock; wait fifteen minutes to test expiry.</li><li>Complete Chapter 3 with “I found Twisted Hate”.</li></ol>
+    <h2 style={styles.h2}>Test sequence</h2><ol><li>Scan/open the starting QR to read the <strong>Twisted Games</strong> riddle.</li><li>Enter <strong>Always Late and Silent</strong> to reveal the <strong>Twisted Lies</strong> QR.</li><li>Scan/open that QR, read the Twisted Lies riddle, then enter <strong>Let's Dance Together</strong> to reveal the <strong>Twisted Hate</strong> QR.</li><li>Scan/open the final QR, read the Twisted Hate riddle, then press “I found Twisted Hate”.</li><li>Wait one minute on a chapter to test hint unlock; wait fifteen minutes to test expiry.</li></ol>
     <p style={styles.muted}>Progress is stored only in this browser under a separate demo key. Resetting it never resets the real hunt.</p>{message&&<p style={styles.success}>{message}</p>}<a href="/admin" style={styles.link}>Return to Master Control Room</a></article></main>;
 }
 const styles: Record<string, CSSProperties> = {
