@@ -217,8 +217,9 @@ function HelperPortal() {
   const [nextQr,setNextQr]=useState("");
   const [nextStage,setNextStage]=useState<number|null>(null);
   const [checking,setChecking]=useState(false);
+  const [activeStage,setActiveStage]=useState<number|null>(null);
   const refresh=async()=>{
-    try{const r=await fetch(endpoint("handoff-status"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:"{}"});const d=await r.json();if(r.ok)setHandoff(d);}catch{}
+    try{const r=await fetch(endpoint("handoff-status"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:"{}"});const d=await r.json();if(r.ok){setHandoff(d);if(d.stage_no&&activeStage!==null&&d.stage_no!==activeStage){setActiveStage(d.stage_no);setVerified(false);setNextQr("");setNextStage(null);}}}catch{}
   };
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),3000);return()=>window.clearInterval(timer);},[]);
   const submit=async(e:React.FormEvent)=>{
@@ -230,7 +231,7 @@ function HelperPortal() {
       if(data.status==="incorrect_code")throw new Error("That secret phrase is not correct. Please try again.");
       if(data.status==="no_active_stage")throw new Error("No chapter is currently waiting for a helper phrase. Ask the participant to scan the chapter QR first.");
       if(data.status!=="success"&&data.status!=="already_verified")throw new Error(data.status==="expired"?"The chapter timer has expired.":"Unable to verify this phrase.");
-      setCode("");setVerified(true);await refresh();
+      setCode("");setVerified(true);setActiveStage(data.completed_stage??handoff?.stage_no??null);await refresh();
     }catch(e){setError(e instanceof Error?e.message:"Unable to verify phrase.");}
     finally{setBusy(false);}
   };
