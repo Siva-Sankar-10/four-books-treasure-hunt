@@ -113,7 +113,7 @@ function App() {
       const url = `${window.location.origin}/?token=${encodeURIComponent(result.token)}`;
      
       setQrImage(await QRCode.toDataURL(url, { width: 420, margin: 2, color: { dark: "#38251d", light: "#f5e8c9" } }));
-      setNotice("Initial QR generated. The stage timer starts only when it is scanned.");
+      setNotice(result.message || "Fresh initial QR generated. The hunt has restarted; the stage timer starts on its first scan.");
       await loadDashboard();
     } catch (e) { setError(e instanceof Error ? e.message : "QR generation failed"); }
     finally { setBusy(false); }
@@ -191,7 +191,7 @@ function App() {
           <section className="qr-panel">
             <div className="panel-icon"><QrCode size={22}/></div>
             <div className="qr-copy"><p className="eyebrow">THE FIRST SEAL</p><h2>Initial chapter QR</h2><p>Generate the first QR when all chapter text is ready. Its three-hour timer begins on the first successful scan, not when this QR is created.</p>
-              <button className="primary" onClick={generateInitialQr} disabled={busy}><QrCode size={16}/> {busy ? "Working…" : "Generate / replace initial QR"}</button>
+              <button className="primary" onClick={generateInitialQr} disabled={busy}><QrCode size={16}/> {busy ? "Working…" : "Generate QR & Restart"}</button>
             </div>
             {qrImage && <div className="qr-output"><img src={qrImage} alt="Initial treasure hunt QR code"/><a href={qrImage} download="private-archive-initial-qr.png">Save QR image</a></div>}
           </section>
