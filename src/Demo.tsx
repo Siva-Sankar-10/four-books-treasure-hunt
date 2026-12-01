@@ -39,7 +39,7 @@ export default function Demo() {
     localStorage.removeItem(KEY); setState({}); setQr(""); setMessage("Demo reset. Your real hunt is untouched.");
   };
   const elapsed = (n: number) => now - Number(state.started?.[n] || Date.now());
-  const left = (n: number) => Math.max(0, 3 * 60 * 1000 - elapsed(n));
+  const left = (n: number) => Math.max(0, 15 * 60 * 1000 - elapsed(n));
   const fmt = (ms: number) => `${String(Math.floor(ms / 60000)).padStart(2,"0")}:${String(Math.floor(ms % 60000 / 1000)).padStart(2,"0")}`;
   const submitCode = async (e: FormEvent) => {
     e.preventDefault();
@@ -64,7 +64,7 @@ export default function Demo() {
     const expired = left(stageNo) <= 0;
     const hintReady = elapsed(stageNo) >= 60 * 1000;
     return <main style={styles.page}><article style={styles.paper}><a href="/demo" style={styles.link}><ArrowLeft size={15}/> Demo Control Room</a><p style={styles.eyebrow}>TWISTED SERIES · DEMO CHAPTER {stageNo}</p><BookOpen size={28}/><h1 style={styles.h1}>{book.title}</h1>
-      {expired ? <p style={styles.warning}>Demo timer expired. Reset the demo from the control room and try again.</p> : <><p style={styles.riddle}>{book.riddle}</p><p style={styles.muted}>Chapter time remaining: <strong>{fmt(left(stageNo))}</strong></p>{hintReady ? <aside style={styles.hint}>Hint unlocked: {book.hint}</aside> : <p style={styles.muted}>Demo hint unlocks after 1 minute · {fmt(Math.max(0,60000-elapsed(stageNo)))} remaining</p>}
+      {expired ? <div style={styles.warning}><p>This demo chapter timer has expired. Restart the demo to try the sequence again.</p><button style={styles.button} onClick={()=>{reset(); window.location.assign("/demo");}}>Reset and restart demo</button></div> : <><p style={styles.riddle}>{book.riddle}</p><p style={styles.muted}>Chapter time remaining: <strong>{fmt(left(stageNo))}</strong></p>{hintReady ? <aside style={styles.hint}>Hint unlocked: {book.hint}</aside> : <p style={styles.muted}>Demo hint unlocks after 1 minute · {fmt(Math.max(0,60000-elapsed(stageNo)))} remaining</p>}
       {stageNo < 3 ? <form onSubmit={submitCode} style={styles.form}><label>Enter helper's secret phrase<input value={code} onChange={e=>setCode(e.target.value)} style={styles.input} placeholder="Enter demo phrase" required/></label><button style={styles.button}>Verify phrase & reveal next QR</button></form> : <button style={styles.button} onClick={()=>{const s=read();s.completed=true;write(s);setState(s);setMessage("Demo completed! The final physical treasure is Twisted Hate.");}}>I found Twisted Hate</button>}</>}
       {qr && stageNo < 3 ? <section style={styles.qr}>
         <p style={styles.eyebrow}>CHAPTER {stageNo + 1} QR UNSEALED</p>
@@ -76,10 +76,10 @@ export default function Demo() {
   }
 
   return <main style={styles.page}><article style={styles.paper}><p style={styles.eyebrow}>TWISTED SERIES · SAFE TEST ENVIRONMENT</p><h1 style={styles.h1}>Demo Control Room</h1><p style={styles.muted}>This is a local-only simulation. It does not read or write your real Supabase hunt data.</p>
-    <div style={styles.notice}><strong>Fast demo timers</strong><br/>3 minutes per chapter · hint after 1 minute. The demo does not affect the real 24-hour hunt.</div>
+    <div style={styles.notice}><strong>Fast demo timers</strong><br/>15 minutes per chapter · hint after 1 minute. The demo does not affect the real 24-hour hunt.</div>
     <div style={styles.row}><button style={styles.button} onClick={()=>makeQr(1)}><QrCode size={16}/> Generate demo starting QR</button><button style={styles.secondary} onClick={reset}><RotateCcw size={16}/> Reset demo</button></div>
     {qr&&<section style={styles.qr}><img src={qr} alt="Demo starting QR"/><p><a href={qr} download="twisted-series-demo-qr.png">Save demo QR</a></p><a href={qrUrl(1)}>Open demo chapter 1</a></section>}
-    <h2 style={styles.h2}>Test sequence</h2><ol><li>Scan/open the starting QR to read Chapter 1.</li><li>Enter <strong>Always Late and Silent</strong> to reveal Chapter 2 QR.</li><li>Enter <strong>Let's Dance Together</strong> to reveal Chapter 3 QR.</li><li>Wait one minute on a chapter to test hint unlock; wait three minutes to test expiry.</li><li>Complete Chapter 3 with “I found Twisted Hate”.</li></ol>
+    <h2 style={styles.h2}>Test sequence</h2><ol><li>Scan/open the starting QR to read Chapter 1.</li><li>Enter <strong>Always Late and Silent</strong> to reveal Chapter 2 QR.</li><li>Enter <strong>Let's Dance Together</strong> to reveal Chapter 3 QR.</li><li>Wait one minute on a chapter to test hint unlock; wait fifteen minutes to test expiry.</li><li>Complete Chapter 3 with “I found Twisted Hate”.</li></ol>
     <p style={styles.muted}>Progress is stored only in this browser under a separate demo key. Resetting it never resets the real hunt.</p>{message&&<p style={styles.success}>{message}</p>}<a href="/admin" style={styles.link}>Return to Master Control Room</a></article></main>;
 }
 const styles: Record<string, CSSProperties> = {
