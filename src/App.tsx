@@ -242,6 +242,8 @@ function ParticipantHandover({token,stageNo}:{token:string;stageNo:number}) {
   const [error,setError]=useState("");
   const [nextQr,setNextQr]=useState("");
   const [nextStage,setNextStage]=useState<number|null>(null);
+  const storageKey="handoff-next-"+token;
+  useEffect(()=>{const saved=sessionStorage.getItem(storageKey);if(saved){try{const parsed=JSON.parse(saved);setNextStage(parsed.stage);if(parsed.token==="FINAL")setNextQr("FINAL");else if(parsed.token){void QRCode.toDataURL(window.location.origin+"/?token="+encodeURIComponent(parsed.token),{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}).then(setNextQr);}}catch{sessionStorage.removeItem(storageKey);}}},[storageKey]);
   const choose=(file?:File)=>{
     setError("");setNextQr("");if(!file)return;
     if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setError("Please take or choose a JPEG, PNG or WebP photo.");return;}
@@ -254,8 +256,8 @@ function ParticipantHandover({token,stageNo}:{token:string;stageNo:number}) {
       const response=await fetch(endpoint("save-handoff-photo"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token,photo})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not save your photo.");
       if(data.status!=="saved")throw new Error("Photo was not saved. Please try again.");
-      if(data.final){setNextStage(null);setNextQr("FINAL");}
-      else {setNextStage(data.next_stage);const url=window.location.origin+"/?token="+encodeURIComponent(data.token);setNextQr(await QRCode.toDataURL(url,{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}));}
+      if(data.final){setNextStage(null);setNextQr("FINAL");sessionStorage.setItem(storageKey,JSON.stringify({token:"FINAL",stage:null}));}
+      else {setNextStage(data.next_stage);sessionStorage.setItem(storageKey,JSON.stringify({token:data.token,stage:data.next_stage}));const url=window.location.origin+"/?token="+encodeURIComponent(data.token);setNextQr(await QRCode.toDataURL(url,{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}));}
     }catch(e){setError(e instanceof Error?e.message:"Could not save your photo.");}
     finally{setBusy(false);}
   };
@@ -315,7 +317,7 @@ function PublicScan({token}: {token:string}) {
       {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
       {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
       {result.secret_phrase&&result.stage_no<3&&result.status!=="completed"?<div className="hint-box"><KeyRound size={17}/><span><strong>Your secret phrase to tell the helper:</strong><br/>{result.secret_phrase}</span></div>:null}
-      {result.helper_verified&&result.status==="active"&&result.stage_no<3?<ParticipantHandover token={token} stageNo={result.stage_no}/>:null}
+      {result.helper_verified&&result.stage_no<3?<ParticipantHandover token={token} stageNo={result.stage_no}/>:null}
       {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
       {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
       {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
