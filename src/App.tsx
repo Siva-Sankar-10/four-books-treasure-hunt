@@ -213,74 +213,64 @@ function HelperPortal() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [nextToken,setNextToken]=useState("");
-  const [nextStage,setNextStage]=useState<number|null>(null);
-  const [photo,setPhoto]=useState("");
-  const [photoName,setPhotoName]=useState("");
-  const [consent,setConsent]=useState(false);
-  const [photoSaved,setPhotoSaved]=useState(false);
-  const [qr,setQr]=useState("");
-  const [showQr,setShowQr]=useState(false);
   const submit=async(e:React.FormEvent)=>{
-    e.preventDefault();setBusy(true);setError("");setNotice("");setQr("");setShowQr(false);setPhotoSaved(false);
+    e.preventDefault();setBusy(true);setError("");setNotice("");
     try{
       const response=await fetch(endpoint("verify-code"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({code})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"The phrase could not be checked.");
-      if(data.status!=="success")throw new Error(data.status==="incorrect_code"?"That secret phrase is not correct.":"No active chapter is waiting for this phrase.");
-      setNextToken(data.token);setNextStage(data.next_stage);setCode("");setPhoto("");setPhotoName("");setConsent(false);
-      setNotice("Congratulations! The secret phrase is correct. Gather with the person who gave you the book and take a group photo together with the book.");
+      if(data.status==="incorrect_code")throw new Error("That secret phrase is not correct. Please try again.");
+      if(data.status==="no_active_stage")throw new Error("No chapter is currently waiting for a helper phrase. Ask the participant to scan the chapter QR first.");
+      if(data.status==="already_verified")throw new Error("This chapter's phrase has already been accepted.");
+      if(data.status!=="success")throw new Error(data.status==="expired"?"The chapter timer has expired.":"Unable to verify this phrase.");
+      setCode("");setNotice("Secret phrase accepted! The participant's phone will now show the congratulations and photo step. You can close this page.");
     }catch(e){setError(e instanceof Error?e.message:"Unable to verify phrase.");}
     finally{setBusy(false);}
   };
-  const choosePhoto=(file?:File)=>{
-    setError("");setPhotoSaved(false);setQr("");setShowQr(false);if(!file)return;
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setError("Please choose a JPEG, PNG or WebP photo.");return;}
-    if(file.size>10*1024*1024){setError("Please choose a photo smaller than 10 MB.");return;}
-    const reader=new FileReader();
-    reader.onload=()=>{setPhoto(String(reader.result||""));setPhotoName(file.name);};
-    reader.onerror=()=>setError("Could not read that photo. Please try again.");
-    reader.readAsDataURL(file);
-  };
-  const savePhoto=async()=>{
-    if(!photo||!nextToken||!consent)return;setBusy(true);setError("");
-    try{
-      const response=await fetch(endpoint("save-handoff-photo"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token:nextToken,photo})});
-      const data=await response.json();if(!response.ok)throw new Error(data.error||"Photo upload failed.");
-      setPhotoSaved(true);setNotice("Your photo memory has been saved in the Master's private album. Press Next to reveal the next QR.");
-    }catch(e){setError(e instanceof Error?e.message:"Could not save the photo.");}
-    finally{setBusy(false);}
-  };
-  const revealNext=async()=>{
-    if(!nextToken||!photoSaved||!nextStage)return;setBusy(true);setError("");
-    try{
-      const url=window.location.origin+"/?token="+encodeURIComponent(nextToken);
-      setQr(await QRCode.toDataURL(url,{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}));setShowQr(true);
-    }catch(e){setError(e instanceof Error?e.message:"Could not create the next QR.");}
-    finally{setBusy(false);}
-  };
   return <main className="public-page"><div className="public-book"><KeyRound size={28}/><p className="eyebrow">THE PRIVATE ARCHIVE · HELPER'S DESK</p>
-    {!nextToken ? <>
-      <h1>Unlock the <em>next chapter</em></h1><p>Enter the secret phrase given to you by the keeper of this story.</p>
-      <form className="helper-form" onSubmit={submit}><input value={code} onChange={e=>setCode(e.target.value)} placeholder="Enter the secret phrase" autoComplete="off" required/><button className="primary" disabled={busy}>{busy?"Checking…":"Verify secret phrase"} <KeyRound size={15}/></button></form>
-    </> : <>
-      <p className="eyebrow">CHAPTER {nextStage} · HANDOVER MEMORY</p><h1>Congratulations! <em>The secret is unlocked.</em></h1>
-      {!photoSaved ? <>
-        <p>Please take a group photo with the person who handed over the book. Make sure the book is visible in the photo.</p>
-        <label className="helper-form" style={{display:"grid",gap:12}}>
-          <span><strong>Take or choose your group photo</strong></span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e=>choosePhoto(e.target.files?.[0])}/>
-        </label>
-        {photo&&<div className="helper-result"><img src={photo} alt="Selected group photo preview" style={{maxWidth:"100%",maxHeight:360,objectFit:"contain"}}/><p>{photoName}</p></div>}
-        <label style={{display:"flex",gap:10,alignItems:"flex-start",textAlign:"left",margin:"16px 0"}}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>Everyone in this photo agrees to have it saved in the Master's private memory album.</span></label>
-        <button className="primary" onClick={savePhoto} disabled={busy||!photo||!consent}>{busy?"Saving photo…":"Save our memory"} <BookOpen size={15}/></button>
-      </> : <>
-        <div className="hint-box"><Sparkles size={18}/><span>Photo saved successfully. Your memory is now in the Master's Control Room.</span></div>
-        {!showQr?<button className="primary" onClick={revealNext} disabled={busy}>{busy?"Preparing…":"Next — reveal the next QR"} <QrCode size={16}/></button>:<div className="helper-result"><p className="eyebrow">CHAPTER {nextStage} QR UNSEALED</p><img src={qr} alt={"Chapter "+nextStage+" QR code"}/><p>Scan this QR to open the next riddle.</p><a href={qr} download={"twisted-series-chapter-"+nextStage+"-qr.png"}>Save QR image</a></div>}
-      </>}
-    </>}
+    <h1>Verify the <em>secret phrase</em></h1>
+    <p>Ask the participant for the phrase shown with her riddle. Enter exactly what she tells you, then submit. The next step appears on her phone.</p>
+    <form className="helper-form" onSubmit={submit}><input value={code} onChange={e=>setCode(e.target.value)} placeholder="Enter the secret phrase" autoComplete="off" required/><button className="primary" disabled={busy}>{busy?"Checking…":"Verify secret phrase"} <KeyRound size={15}/></button></form>
     {error&&<p className="alert">{error}</p>}{notice&&<p className="success">{notice}</p>}
   </div></main>;
+}
+
+function ParticipantHandover({token,stageNo}:{token:string;stageNo:number}) {
+  const [photo,setPhoto]=useState("");
+  const [consent,setConsent]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [nextQr,setNextQr]=useState("");
+  const [nextStage,setNextStage]=useState<number|null>(null);
+  const choose=(file?:File)=>{
+    setError("");setNextQr("");if(!file)return;
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setError("Please take or choose a JPEG, PNG or WebP photo.");return;}
+    if(file.size>10*1024*1024){setError("Please choose a photo smaller than 10 MB.");return;}
+    const reader=new FileReader();reader.onload=()=>setPhoto(String(reader.result||""));reader.onerror=()=>setError("Could not read the photo.");reader.readAsDataURL(file);
+  };
+  const save=async()=>{
+    if(!photo||!consent)return;setBusy(true);setError("");
+    try{
+      const response=await fetch(endpoint("save-handoff-photo"),{method:"POST",headers:{"Content-Type":"application/json","apikey":import.meta.env.VITE_SUPABASE_ANON_KEY},body:JSON.stringify({token,photo})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not save your photo.");
+      if(data.status!=="saved")throw new Error("Photo was not saved. Please try again.");
+      if(data.final){setNextStage(null);setNextQr("FINAL");}
+      else {setNextStage(data.next_stage);const url=window.location.origin+"/?token="+encodeURIComponent(data.token);setNextQr(await QRCode.toDataURL(url,{width:420,margin:2,color:{dark:"#38251d",light:"#f5e8c9"}}));}
+    }catch(e){setError(e instanceof Error?e.message:"Could not save your photo.");}
+    finally{setBusy(false);}
+  };
+  if(nextQr==="FINAL")return <section className="hint-box"><Sparkles size={18}/><span>Your photo is saved in the Master's Memories. The final chapter is ready—return to the keeper for your Twisted Hate surprise.</span></section>;
+  return <section className="qr-panel" style={{display:"block",marginTop:22}}>
+    <p className="eyebrow">CHAPTER {stageNo} · HANDOVER</p>
+    <h2>Congratulations! You found {stageNo===1?"Twisted Games":"Twisted Lies"}!</h2>
+    {!nextQr?<><p>Take a photo with the person who gave you this book. Keep the book visible in the picture. Your photo will be saved automatically in the Master's Memories.</p>
+      <label className="helper-form" style={{display:"grid",gap:12}}><strong>Open camera and take your photo</strong><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e=>choose(e.target.files?.[0])}/></label>
+      {photo&&<img src={photo} alt="Photo preview" style={{width:"100%",maxHeight:360,objectFit:"contain",marginTop:12}}/>}
+      <label style={{display:"flex",gap:10,alignItems:"flex-start",textAlign:"left",margin:"16px 0"}}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>Everyone in this photo agrees to save it in the Master's private Memories.</span></label>
+      <button className="primary" onClick={save} disabled={busy||!photo||!consent}>{busy?"Saving to Master's Memories…":"Save photo and continue"} <BookOpen size={15}/></button>
+    </>:<div className="helper-result"><p className="success">Photo saved automatically to Master's Memories.</p><p className="eyebrow">CHAPTER {nextStage} · NEXT QR</p><img src={nextQr} alt={"Chapter "+nextStage+" QR code"} style={{width:"min(100%,320px)"}}/><p>Scan this QR to open the next riddle.</p></div>}
+    {error&&<p className="alert">{error}</p>}
+  </section>;
 }
 
 function PublicScan({token}: {token:string}) {
@@ -324,6 +314,8 @@ function PublicScan({token}: {token:string}) {
       {result.stage_no===3&&result.status==="completed"?<div className="hint-box"><Sparkles size={18}/><span>The final chapter is complete. Your final treasure is <strong>Twisted Hate</strong>. Go claim it!</span></div>:null}
       {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
       {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
+      {result.secret_phrase&&result.stage_no<3&&result.status!=="completed"?<div className="hint-box"><KeyRound size={17}/><span><strong>Your secret phrase to tell the helper:</strong><br/>{result.secret_phrase}</span></div>:null}
+      {result.helper_verified&&result.status==="active"&&result.stage_no<3?<ParticipantHandover token={token} stageNo={result.stage_no}/>:null}
       {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
       {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
       {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
