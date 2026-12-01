@@ -321,19 +321,33 @@ function PublicScan({token}: {token:string}) {
     {!result&&!error?<><h1>Opening the <em>next page…</em></h1><div className="loader"/></>:null}
     {error?<><h1>The seal remains <em>closed.</em></h1><p>{error}</p></>:null}
     {result?.status==="invalid_qr"?<><h1>This page is <em>sealed.</em></h1><p>This QR is invalid, already used, or was revoked during a test reset. Return to the Master Control Room, generate a fresh initial QR, and scan that new code.</p><a className="primary" href="/" style={{display:"inline-flex",justifyContent:"center",textDecoration:"none"}}>Return to the archive</a></>:null}
-    {result&&result.status!=="invalid_qr"?<>
-      <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
-      {result.status==="expired"?<p className="alert">{result.scope==="overall"?"The 24-hour treasure hunt has ended.":"This chapter's three-hour time limit has passed."} Return to the keeper of the archive.</p>:null}
-      {result.stage_no===3&&result.status==="completed"?<div className="hint-box"><Sparkles size={18}/><span>The final chapter is complete. Your final treasure is <strong>Twisted Hate</strong>. Go claim it!</span></div>:null}
-      {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
-      {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
-      {result.secret_phrase&&result.stage_no<3&&result.status!=="completed"?<div className="hint-box"><KeyRound size={17}/><span><strong>Your secret phrase to tell the helper:</strong><br/>{result.secret_phrase}</span></div>:null}
-      {result.helper_verified&&result.stage_no<3?<ParticipantHandover token={token} stageNo={result.stage_no} photoSaved={!!result.photo_saved}/>:null}
-      {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
-      {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
-      {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
-      {result.stage_no===3&&result.status==="active"?<button className="primary" onClick={completeFinal} disabled={finishing||timeLeft(result.deadline_at)==="00:00:00"||timeLeft(result.overall_deadline_at)==="00:00:00"}>{finishing?"Sealing the final chapter…":"I found Twisted Hate"} <Sparkles size={16}/></button>:null}
-    </>:null}
+    {result&&result.status!=="invalid_qr"?(
+      result.stage_no===3&&result.status==="completed"?(
+        <div className="final-announcement">
+          <Sparkles size={30}/>
+          <p className="eyebrow">A SURPRISE MADE WITH LOVE</p>
+          <h1>Congratulations, <em>My Love!</em></h1>
+          <p>You found every clue, uncovered every secret, and collected all the surprises I planned just for you.</p>
+          <p>Every little step of this journey was created with love, especially for our 20th anniversary. I hope these surprises remind you how special you are to me.</p>
+          <p>And this is not the end of our story. I hope our love, our laughter, our adventures, and our beautiful memories continue until our very last breath.</p>
+          <h2>Happy 20th Anniversary, my love.</h2>
+          <p className="forever-line">Here's to forever. ❤️</p>
+        </div>
+      ):(
+        <>
+          <p className="eyebrow">CHAPTER {result.stage_no}</p><h1>{result.book_title}</h1>
+          {result.status==="expired"?<p className="alert">{result.scope==="overall"?"The 24-hour treasure hunt has ended.":"This chapter's three-hour time limit has passed."} Return to the keeper of the archive.</p>:null}
+          {result.riddle&&result.status!=="completed"?<div className="riddle-text">{result.riddle}</div>:null}
+          {!result.riddle&&result.status!=="completed"?<p>The riddle has not yet been written. The keeper is preparing this chapter.</p>:null}
+          {result.secret_phrase&&result.stage_no<3&&result.status!=="completed"?<div className="hint-box"><KeyRound size={17}/><span><strong>Your secret phrase to tell the helper:</strong><br/>{result.secret_phrase}</span></div>:null}
+          {result.helper_verified&&result.stage_no<3?<ParticipantHandover token={token} stageNo={result.stage_no} photoSaved={!!result.photo_saved}/>:null}
+          {result.hint?<div className="hint-box"><Feather size={17}/><span>{result.hint}</span></div>:<p className="muted">A hint will be revealed after 90 minutes.</p>}
+          {result.deadline_at?<div className="timer-line"><Clock3 size={16}/> Chapter time remaining: {timeLeft(result.deadline_at)}</div>:null}
+          {result.overall_deadline_at?<div className="timer-line"><Clock3 size={16}/> Overall hunt time remaining: {timeLeft(result.overall_deadline_at)}</div>:null}
+          {result.stage_no===3&&result.status==="active"?<button className="primary" onClick={completeFinal} disabled={finishing||timeLeft(result.deadline_at)==="00:00:00"||timeLeft(result.overall_deadline_at)==="00:00:00"}>{finishing?"Sealing the final chapter…":"I found Twisted Hate"} <Sparkles size={16}/></button>:null}
+        </>
+      )
+    ):null}
   </div></main>;
 }
 
